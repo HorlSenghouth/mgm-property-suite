@@ -372,23 +372,28 @@ export const NewBookingModal = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
               {/* Left: Room/Table Toggle + 4-Column Table Grid */}
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setResourceType("room")}
-                    className="h-11 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 border bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white">
-                    <BedDouble className="w-4 h-4" />
-                    Room
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setResourceType("table")}
-                    className="h-11 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 border bg-[#0D261D] border-[#00E599] text-[#00E599]">
-                    <Utensils className="w-4 h-4" />
-                    Table
-                  </button>
-                </div>
+                <div>
+                  <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
+                    RESOURCE TYPE
+                  </label>
 
+                  <div className="grid grid-cols-2 gap-2.5 mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setResourceType("room")}
+                      className="h-11 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 border bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white">
+                      <BedDouble className="w-4 h-4" />
+                      Room
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setResourceType("table")}
+                      className="h-11 rounded-2xl text-xs font-semibold flex items-center justify-center gap-2 border bg-[#0D261D] border-[#00E599] text-[#00E599]">
+                      <Utensils className="w-4 h-4" />
+                      Table
+                    </button>
+                  </div>
+                </div>
                 <div>
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
                     SELECT TABLE
