@@ -1,6 +1,6 @@
-import React from 'react';
-import { TrendingUp, AlertCircle, Clock, DollarSign } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
+import React from "react";
+import { TrendingUp, AlertCircle, Clock, DollarSign } from "lucide-react";
+import { useApp } from "../../context/AppContext";
 
 export const MetricCards = () => {
   const { dashboardMetrics, setActiveNav, setRoomManagementTab } = useApp();
@@ -8,10 +8,9 @@ export const MetricCards = () => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {/* 1. Total Revenue */}
-      <div 
-        onClick={() => setActiveNav('Accounting')}
-        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-4.5 hover:border-[#2B3B44] transition-all cursor-pointer group"
-      >
+      <div
+        onClick={() => setActiveNav("Accounting")}
+        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-5 hover:border-[#2B3B44] transition-all cursor-pointer group">
         <div className="text-gray-400 text-xs font-medium">Total Revenue</div>
         <div className="text-2xl font-bold text-white mt-1 group-hover:text-[#00E599] transition-colors">
           {dashboardMetrics.revenue}
@@ -23,10 +22,12 @@ export const MetricCards = () => {
       </div>
 
       {/* 2. Occupied Rooms */}
-      <div 
-        onClick={() => { setActiveNav('Room Management'); setRoomManagementTab('grid'); }}
-        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-4.5 hover:border-[#2B3B44] transition-all cursor-pointer group"
-      >
+      <div
+        onClick={() => {
+          setActiveNav("Room Management");
+          setRoomManagementTab("grid");
+        }}
+        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-5 hover:border-[#2B3B44] transition-all cursor-pointer group">
         <div className="text-gray-400 text-xs font-medium">Occupied Rooms</div>
         <div className="text-2xl font-bold text-white mt-1 group-hover:text-[#00E599] transition-colors">
           {dashboardMetrics.occupied}
@@ -38,10 +39,9 @@ export const MetricCards = () => {
       </div>
 
       {/* 3. Active Orders */}
-      <div 
-        onClick={() => setActiveNav('Restaurant Orders')}
-        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-4.5 hover:border-[#2B3B44] transition-all cursor-pointer group"
-      >
+      <div
+        onClick={() => setActiveNav("Restaurant Orders")}
+        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-5 hover:border-[#2B3B44] transition-all cursor-pointer group">
         <div className="text-gray-400 text-xs font-medium">Active Orders</div>
         <div className="text-2xl font-bold text-white mt-1 group-hover:text-[#00E599] transition-colors">
           {dashboardMetrics.activeOrders}
@@ -52,11 +52,15 @@ export const MetricCards = () => {
       </div>
 
       {/* 4. Pending Payments */}
-      <div 
-        onClick={() => { setActiveNav('Room Management'); setRoomManagementTab('grid'); }}
-        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-4.5 hover:border-rose-900/50 transition-all cursor-pointer group"
-      >
-        <div className="text-gray-400 text-xs font-medium">Pending Payments</div>
+      <div
+        onClick={() => {
+          setActiveNav("Room Management");
+          setRoomManagementTab("grid");
+        }}
+        className="bg-[#12181B] border border-[#1E272C] rounded-2xl p-5 hover:border-rose-900/50 transition-all cursor-pointer group">
+        <div className="text-gray-400 text-xs font-medium">
+          Pending Payments
+        </div>
         <div className="text-2xl font-bold text-white mt-1 group-hover:text-rose-400 transition-colors">
           {dashboardMetrics.pendingPayments}
         </div>
