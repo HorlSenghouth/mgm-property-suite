@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { BedDouble, Utensils, Calendar, CreditCard, Banknote, Landmark, X, CheckCircle, User, Phone, Mail } from 'lucide-react';
+import { BedDouble, Utensils, Calendar, CreditCard, Banknote, Landmark, X, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const NewBookingModal = () => {
-  const { isNewBookingOpen, setIsNewBookingOpen, rooms, addBooking } = useApp();
+  const { isNewBookingOpen, setIsNewBookingOpen, rooms, bookings = [], addBooking } = useApp();
 
   const [resourceType, setResourceType] = useState('room'); // 'room' | 'table'
-  const [selectedRoomId, setSelectedRoomId] = useState('101');
+  const [selectedRoomId, setSelectedRoomId] = useState('');
   const [checkInDate, setCheckInDate] = useState('2026-07-10');
   const [checkOutDate, setCheckOutDate] = useState('2026-07-13');
   const [paymentChannel, setPaymentChannel] = useState('cash'); // 'cash' | 'card' | 'bank'
@@ -14,15 +14,40 @@ export const NewBookingModal = () => {
   const [phone, setPhone] = useState('+855 ');
   const [email, setEmail] = useState('guest@email.com');
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Helper: Check if a room already has an overlapping booking
+  const isRoomBookedForDates = (roomId, startStr, endStr) => {
+    const start = new Date(startStr);
+    const end = new Date(endStr);
+    return bookings.some((b) => {
+      if (b.roomId !== roomId) return false;
+      if (b.status === 'cancelled' || b.status === 'checked-out') return false;
+      const bStart = new Date(b.checkIn);
+      const bEnd = new Date(b.checkOut);
+      // Overlap condition: new start < existing end AND new end > existing start
+      return start < bEnd && end > bStart;
+    });
+  };
 
   const selectedRoom = rooms.find(r => r.id === selectedRoomId);
+
+  // Check if the currently selected room has a duplicate/conflict
+  const hasConflict = useMemo(() => {
+    if (!selectedRoomId || !checkInDate || !checkOutDate) return false;
+    const room = rooms.find(r => r.id === selectedRoomId);
+    if (!room) return false;
+    if (room.status !== 'available') return true;
+    return isRoomBookedForDates(selectedRoomId, checkInDate, checkOutDate);
+  }, [selectedRoomId, checkInDate, checkOutDate, rooms, bookings]);
 
   // Price calculations
   const calculation = useMemo(() => {
     if (!selectedRoom) return null;
     const start = new Date(checkInDate);
     const end = new Date(checkOutDate);
-    const diffTime = Math.max(1, (end - start) / (1000 * 60 * 60 * 24));
+    const diffTime = (end - start) / (1000 * 60 * 60 * 24);
     const nights = isNaN(diffTime) || diffTime <= 0 ? 1 : Math.round(diffTime);
     const total = selectedRoom.price * nights;
     const deposit = Math.round(total * 0.3);
@@ -34,23 +59,68 @@ export const NewBookingModal = () => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setError('');
+
+    if (isSubmitting) return; // Prevent double click
+
     if (!guestName.trim()) {
-      alert('Please enter guest name');
+      setError('Please enter guest name.');
       return;
     }
 
-    addBooking({
-      resourceType,
-      roomId: selectedRoomId,
-      guestName,
-      phone,
-      email,
-      checkIn: checkInDate,
-      checkOut: checkOutDate,
-      paymentChannel,
-      deposit: calculation ? calculation.deposit : 0,
-      notes
-    });
+    if (!selectedRoomId) {
+      setError('Please select an available room.');
+      return;
+    }
+
+    if (new Date(checkOutDate) <= new Date(checkInDate)) {
+      setError('Check-out date must be after check-in date.');
+      return;
+    }
+
+    if (hasConflict) {
+      setError(`Room ${selectedRoom?.number || selectedRoomId} is already booked or unavailable for these dates.`);
+      return;
+    }
+
+    // Optional: Prevent exact duplicate guest + room + check-in
+    const isExactDuplicate = bookings.some(
+      (b) =>
+        b.roomId === selectedRoomId &&
+        b.checkIn === checkInDate &&
+        b.guestName.trim().toLowerCase() === guestName.trim().toLowerCase() &&
+        b.status !== 'cancelled'
+    );
+
+    if (isExactDuplicate) {
+      setError('This exact booking already exists.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      addBooking({
+        resourceType,
+        roomId: selectedRoomId,
+        guestName: guestName.trim(),
+        phone,
+        email,
+        checkIn: checkInDate,
+        checkOut: checkOutDate,
+        paymentChannel,
+        deposit: calculation ? calculation.deposit : 0,
+        notes
+      });
+
+      // Reset form & close
+      setGuestName('');
+      setNotes('');
+      setSelectedRoomId('');
+      setIsNewBookingOpen(false);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -68,7 +138,7 @@ export const NewBookingModal = () => {
             </div>
           </div>
 
-          <button 
+          <button
             onClick={() => setIsNewBookingOpen(false)}
             className="w-8 h-8 rounded-full bg-[#182126] text-gray-400 hover:text-white flex items-center justify-center transition-colors"
           >
@@ -78,6 +148,14 @@ export const NewBookingModal = () => {
 
         {/* Modal Body Form */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 custom-scrollbar flex-1">
+          {/* Error Banner */}
+          {error && (
+            <div className="p-3 rounded-xl bg-[#331518] border border-[#581C23] text-rose-400 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           {/* Top Row: Resource Type & Dates */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Resource Type */}
@@ -87,11 +165,10 @@ export const NewBookingModal = () => {
                 <button
                   type="button"
                   onClick={() => setResourceType('room')}
-                  className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-all ${
-                    resourceType === 'room'
-                      ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
-                      : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
-                  }`}
+                  className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-all ${resourceType === 'room'
+                    ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
+                    : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
+                    }`}
                 >
                   <BedDouble className="w-4 h-4" />
                   Room
@@ -100,11 +177,10 @@ export const NewBookingModal = () => {
                 <button
                   type="button"
                   onClick={() => setResourceType('table')}
-                  className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-all ${
-                    resourceType === 'table'
-                      ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
-                      : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
-                  }`}
+                  className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-all ${resourceType === 'table'
+                    ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
+                    : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
+                    }`}
                 >
                   <Utensils className="w-4 h-4" />
                   Table
@@ -120,7 +196,10 @@ export const NewBookingModal = () => {
                   <input
                     type="date"
                     value={checkInDate}
-                    onChange={(e) => setCheckInDate(e.target.value)}
+                    onChange={(e) => {
+                      setCheckInDate(e.target.value);
+                      setError('');
+                    }}
                     className="w-full h-10 bg-[#151C20] text-xs text-white px-3 pr-8 rounded-xl border border-[#222D33] focus:outline-none focus:border-[#00E599]"
                   />
                   <Calendar className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-3 pointer-events-none" />
@@ -133,7 +212,11 @@ export const NewBookingModal = () => {
                   <input
                     type="date"
                     value={checkOutDate}
-                    onChange={(e) => setCheckOutDate(e.target.value)}
+                    min={checkInDate}
+                    onChange={(e) => {
+                      setCheckOutDate(e.target.value);
+                      setError('');
+                    }}
                     className="w-full h-10 bg-[#151C20] text-xs text-white px-3 pr-8 rounded-xl border border-[#222D33] focus:outline-none focus:border-[#00E599]"
                   />
                   <Calendar className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-3 pointer-events-none" />
@@ -150,23 +233,28 @@ export const NewBookingModal = () => {
               <div className="mt-1.5 max-h-48 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar border border-[#222D33] rounded-xl p-1.5 bg-[#0D1214]">
                 {rooms.map(room => {
                   const isSelected = selectedRoomId === room.id;
-                  const isAvail = room.status === 'available';
+                  const isDateBooked = isRoomBookedForDates(room.id, checkInDate, checkOutDate);
+                  const isAvail = room.status === 'available' && !isDateBooked;
 
                   return (
                     <button
                       key={room.id}
                       type="button"
-                      onClick={() => setSelectedRoomId(room.id)}
-                      className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                        isSelected 
-                          ? 'bg-[#152520] border-[#00E599] text-white shadow-sm' 
+                      disabled={!isAvail}
+                      onClick={() => {
+                        setSelectedRoomId(room.id);
+                        setError('');
+                      }}
+                      className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${!isAvail
+                        ? 'bg-[#101417] border-[#1A2226] text-gray-500 opacity-55 cursor-not-allowed'
+                        : isSelected
+                          ? 'bg-[#152520] border-[#00E599] text-white shadow-sm'
                           : 'bg-[#141B1F] border-[#1F292E] text-gray-300 hover:bg-[#192228]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-2.5">
-                        <span className={`w-7 h-7 rounded-lg font-bold text-xs flex items-center justify-center ${
-                          isAvail ? 'bg-[#0E3524] text-[#00E599]' : 'bg-[#2E1618] text-rose-400'
-                        }`}>
+                        <span className={`w-7 h-7 rounded-lg font-bold text-xs flex items-center justify-center ${isAvail ? 'bg-[#0E3524] text-[#00E599]' : 'bg-[#2E1618] text-rose-400'
+                          }`}>
                           {room.number}
                         </span>
                         <div>
@@ -175,13 +263,12 @@ export const NewBookingModal = () => {
                         </div>
                       </div>
 
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold capitalize ${
-                        room.status === 'available' ? 'bg-[#0E2D22] text-[#00E599] border border-[#16553B]' :
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold capitalize ${isAvail ? 'bg-[#0E2D22] text-[#00E599] border border-[#16553B]' :
                         room.status === 'occupied' ? 'bg-[#331518] text-rose-400 border border-[#581C23]' :
-                        room.status === 'reserved' ? 'bg-[#2E220D] text-amber-400 border border-[#5A3F11]' :
-                        'bg-[#1C2329] text-gray-400 border border-[#313F48]'
-                      }`}>
-                        {room.status === 'available' ? 'Available' : room.status === 'occupied' ? 'Occupied' : room.status === 'reserved' ? 'Booked' : 'Maint.'}
+                          (room.status === 'reserved' || isDateBooked) ? 'bg-[#2E220D] text-amber-400 border border-[#5A3F11]' :
+                            'bg-[#1C2329] text-gray-400 border border-[#313F48]'
+                        }`}>
+                        {isAvail ? 'Available' : room.status === 'occupied' ? 'Occupied' : (room.status === 'reserved' || isDateBooked) ? 'Booked' : 'Maint.'}
                       </span>
                     </button>
                   );
@@ -197,11 +284,10 @@ export const NewBookingModal = () => {
                   <button
                     type="button"
                     onClick={() => setPaymentChannel('cash')}
-                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${
-                      paymentChannel === 'cash'
-                        ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
-                        : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
-                    }`}
+                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${paymentChannel === 'cash'
+                      ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
+                      : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
+                      }`}
                   >
                     <Banknote className="w-4 h-4" />
                     Cash
@@ -210,11 +296,10 @@ export const NewBookingModal = () => {
                   <button
                     type="button"
                     onClick={() => setPaymentChannel('card')}
-                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${
-                      paymentChannel === 'card'
-                        ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
-                        : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
-                    }`}
+                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${paymentChannel === 'card'
+                      ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
+                      : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
+                      }`}
                   >
                     <CreditCard className="w-4 h-4" />
                     Visa / Card
@@ -223,11 +308,10 @@ export const NewBookingModal = () => {
                   <button
                     type="button"
                     onClick={() => setPaymentChannel('bank')}
-                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${
-                      paymentChannel === 'bank'
-                        ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
-                        : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
-                    }`}
+                    className={`h-12 rounded-xl text-[11px] font-semibold flex flex-col items-center justify-center gap-1 border transition-all ${paymentChannel === 'bank'
+                      ? 'bg-[#0E2D22] border-[#00E599] text-[#00E599]'
+                      : 'bg-[#151C20] border-[#222D33] text-gray-400 hover:text-white'
+                      }`}
                   >
                     <Landmark className="w-4 h-4" />
                     Bank Transfer
@@ -333,10 +417,14 @@ export const NewBookingModal = () => {
 
             <button
               type="submit"
-              className="px-6 py-2.5 bg-[#00E599] hover:bg-[#00C882] text-black font-bold text-xs rounded-xl flex items-center gap-2 shadow-glow-brand transition-all cursor-pointer"
+              disabled={isSubmitting || hasConflict || !selectedRoomId}
+              className={`px-6 py-2.5 font-bold text-xs rounded-xl flex items-center gap-2 transition-all ${isSubmitting || hasConflict || !selectedRoomId
+                ? 'bg-[#1F292E] text-gray-500 cursor-not-allowed'
+                : 'bg-[#00E599] hover:bg-[#00C882] text-black shadow-glow-brand cursor-pointer'
+                }`}
             >
               <CheckCircle className="w-4 h-4" />
-              Confirm Booking
+              {isSubmitting ? 'Saving...' : 'Confirm Booking'}
             </button>
           </div>
         </form>
