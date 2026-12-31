@@ -54,7 +54,6 @@ export const NewBookingModal = () => {
     );
   };
 
-  // Auto-select the first available room so occupied rooms are never pre-selected
   useEffect(() => {
     if (rooms.length === 0) return;
     const current = rooms.find((r) => String(r.id) === String(selectedRoomId));
@@ -64,7 +63,6 @@ export const NewBookingModal = () => {
     }
   }, [rooms, selectedRoomId, isNewBookingOpen]);
 
-  // Auto-select the first open table
   useEffect(() => {
     if (tableList.length === 0) return;
     const current = tableList.find(
@@ -89,7 +87,7 @@ export const NewBookingModal = () => {
     const end = new Date(checkOutDate);
     const diffTime = Math.max(1, (end - start) / (1000 * 60 * 60 * 24));
     const nights = isNaN(diffTime) || diffTime <= 0 ? 1 : Math.round(diffTime);
-    const total = selectedRoom.price * nights;
+    const total = Math.round(Number(selectedRoom.price) * nights);
     const deposit = Math.round(total * 0.3);
     const balance = total - deposit;
     return { nights, total, deposit, balance };
@@ -115,6 +113,9 @@ export const NewBookingModal = () => {
         return;
       }
 
+      const roomTotal = calculation ? Math.round(calculation.total) : 0;
+      const roomDeposit = calculation ? Math.round(calculation.deposit) : 0;
+
       const ok = await addBooking({
         resourceType: "room",
         roomId: selectedRoom.id,
@@ -124,7 +125,8 @@ export const NewBookingModal = () => {
         checkIn: checkInDate,
         checkOut: checkOutDate,
         paymentChannel,
-        deposit: calculation ? calculation.deposit : 0,
+        deposit: roomDeposit,
+        total: roomTotal,
         notes,
         allowOverwrite: false,
       });
@@ -136,6 +138,7 @@ export const NewBookingModal = () => {
         return;
       }
 
+      // Real-world default: restaurant table holds do not require a deposit
       const ok = await addBooking({
         resourceType: "table",
         tableId: selectedTable.id ?? selectedTable.name,
@@ -146,6 +149,7 @@ export const NewBookingModal = () => {
         email,
         paymentChannel,
         deposit: 0,
+        total: 0,
         notes,
       });
 
@@ -514,9 +518,11 @@ export const NewBookingModal = () => {
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
                     AMOUNT PAID (DEPOSIT)
                   </label>
-                  <div className="h-12 mt-1.5 px-4 bg-[#151C20] rounded-2xl border border-[#222D33] flex items-center gap-1.5 text-xs font-bold text-[#00E599]">
+                  <div className="h-12 mt-1.5 px-4 bg-[#151C20] rounded-2xl border border-[#222D33] flex items-center justify-between text-xs font-bold text-[#00E599]">
                     <span>$ 0</span>
-                    <span className="font-semibold">(30% deposit)</span>
+                    <span className="font-semibold text-gray-400">
+                      No deposit required (pay at dining)
+                    </span>
                   </div>
                 </div>
               </div>
