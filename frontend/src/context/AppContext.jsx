@@ -25,6 +25,26 @@ import {
 
 const AppContext = createContext();
 
+const makeId = (prefix) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+const formatNow = () => {
+  const now = new Date();
+  return (
+    now.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }) +
+    ", " +
+    now.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+  );
+};
+
 export const AppProvider = ({ children }) => {
   const [rooms, setRooms] = useState(initialRooms);
   const [reservations, setReservations] = useState(initialRecentReservations);
@@ -39,21 +59,17 @@ export const AppProvider = ({ children }) => {
   const [logs, setLogs] = useState(initialLogs);
   const [customers, setCustomers] = useState(customerList);
 
-  // Backend Connectivity Status
   const [isBackendConnected, setIsBackendConnected] = useState(false);
   const [isLoadingBackend, setIsLoadingBackend] = useState(true);
 
-  // Active Order Cart (for Restaurant Order Builder)
   const [cartItems, setCartItems] = useState([]);
   const [cartTable, setCartTable] = useState("");
-  const [orderType, setOrderType] = useState("Table Dining"); // 'Table Dining' | 'Takeaway'
+  const [orderType, setOrderType] = useState("Table Dining");
 
-  // Navigation & Tabs
   const [activeNav, setActiveNav] = useState("Dashboard");
-  const [roomManagementTab, setRoomManagementTab] = useState("grid"); // 'grid' | 'logs'
-  const [restaurantTab, setRestaurantTab] = useState("builder"); // 'builder' | 'tables' | 'kitchen' | 'menu' | 'void' | 'expense'
+  const [roomManagementTab, setRoomManagementTab] = useState("grid");
+  const [restaurantTab, setRestaurantTab] = useState("builder");
 
-  // Modals
   const [isNewBookingOpen, setIsNewBookingOpen] = useState(false);
   const [isAddRoomOpen, setIsAddRoomOpen] = useState(false);
   const [isAddMenuItemOpen, setIsAddMenuItemOpen] = useState(false);
@@ -73,142 +89,142 @@ export const AppProvider = ({ children }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [toasts, setToasts] = useState([]);
 
-  // Toast notification helper
-  const addToast = (title, message = "", type = "success") => {
+  const addToast = useCallback((title, message = "", type = "success") => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, title, message, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);
-  };
+  }, []);
 
   const removeToast = (id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Sync / Refresh with Laravel Backend
-  const refreshBackendData = useCallback(async (showToast = false) => {
-    try {
-      const health = await api.checkHealth();
-      if (health && health.status === "ok") {
-        setIsBackendConnected(true);
+  const refreshBackendData = useCallback(
+    async (showToast = false) => {
+      try {
+        const health = await api.checkHealth();
+        if (health && health.status === "ok") {
+          setIsBackendConnected(true);
 
-        const [
-          roomsRes,
-          resRes,
-          tablesRes,
-          menuRes,
-          ordersRes,
-          kitchenRes,
-          voidRes,
-          invRes,
-          staffRes,
-          custRes,
-          expRes,
-          logsRes,
-        ] = await Promise.allSettled([
-          api.getRooms(),
-          api.getReservations(),
-          api.getTables(),
-          api.getMenuItems(),
-          api.getOrders(),
-          api.getKitchenCards(),
-          api.getVoidLogs(),
-          api.getInventory(),
-          api.getStaff(),
-          api.getCustomers(),
-          api.getExpenses(),
-          api.getLogs(),
-        ]);
+          const [
+            roomsRes,
+            resRes,
+            tablesRes,
+            menuRes,
+            ordersRes,
+            kitchenRes,
+            voidRes,
+            invRes,
+            staffRes,
+            custRes,
+            expRes,
+            logsRes,
+          ] = await Promise.allSettled([
+            api.getRooms(),
+            api.getReservations(),
+            api.getTables(),
+            api.getMenuItems(),
+            api.getOrders(),
+            api.getKitchenCards(),
+            api.getVoidLogs(),
+            api.getInventory(),
+            api.getStaff(),
+            api.getCustomers(),
+            api.getExpenses(),
+            api.getLogs(),
+          ]);
 
-        if (
-          roomsRes.status === "fulfilled" &&
-          Array.isArray(roomsRes.value) &&
-          roomsRes.value.length
-        )
-          setRooms(roomsRes.value);
-        if (
-          resRes.status === "fulfilled" &&
-          Array.isArray(resRes.value) &&
-          resRes.value.length
-        )
-          setReservations(resRes.value);
-        if (
-          tablesRes.status === "fulfilled" &&
-          Array.isArray(tablesRes.value) &&
-          tablesRes.value.length
-        )
-          setTables(tablesRes.value);
-        if (
-          menuRes.status === "fulfilled" &&
-          Array.isArray(menuRes.value) &&
-          menuRes.value.length
-        )
-          setMenuItems(menuRes.value);
-        if (
-          ordersRes.status === "fulfilled" &&
-          Array.isArray(ordersRes.value) &&
-          ordersRes.value.length
-        )
-          setOrders(ordersRes.value);
-        if (
-          kitchenRes.status === "fulfilled" &&
-          Array.isArray(kitchenRes.value)
-        )
-          setKitchenCards(kitchenRes.value);
-        if (voidRes.status === "fulfilled" && Array.isArray(voidRes.value))
-          setVoidLogs(voidRes.value);
-        if (
-          invRes.status === "fulfilled" &&
-          Array.isArray(invRes.value) &&
-          invRes.value.length
-        )
-          setInventory(invRes.value);
-        if (
-          staffRes.status === "fulfilled" &&
-          Array.isArray(staffRes.value) &&
-          staffRes.value.length
-        )
-          setStaff(staffRes.value);
-        if (
-          custRes.status === "fulfilled" &&
-          Array.isArray(custRes.value) &&
-          custRes.value.length
-        )
-          setCustomers(custRes.value);
-        if (expRes.status === "fulfilled" && Array.isArray(expRes.value))
-          setExpenses(expRes.value);
-        if (
-          logsRes.status === "fulfilled" &&
-          Array.isArray(logsRes.value) &&
-          logsRes.value.length
-        )
-          setLogs(logsRes.value);
+          if (
+            roomsRes.status === "fulfilled" &&
+            Array.isArray(roomsRes.value) &&
+            roomsRes.value.length
+          )
+            setRooms(roomsRes.value);
+          if (
+            resRes.status === "fulfilled" &&
+            Array.isArray(resRes.value) &&
+            resRes.value.length
+          )
+            setReservations(resRes.value);
+          if (
+            tablesRes.status === "fulfilled" &&
+            Array.isArray(tablesRes.value) &&
+            tablesRes.value.length
+          )
+            setTables(tablesRes.value);
+          if (
+            menuRes.status === "fulfilled" &&
+            Array.isArray(menuRes.value) &&
+            menuRes.value.length
+          )
+            setMenuItems(menuRes.value);
+          if (
+            ordersRes.status === "fulfilled" &&
+            Array.isArray(ordersRes.value) &&
+            ordersRes.value.length
+          )
+            setOrders(ordersRes.value);
+          if (
+            kitchenRes.status === "fulfilled" &&
+            Array.isArray(kitchenRes.value)
+          )
+            setKitchenCards(kitchenRes.value);
+          if (voidRes.status === "fulfilled" && Array.isArray(voidRes.value))
+            setVoidLogs(voidRes.value);
+          if (
+            invRes.status === "fulfilled" &&
+            Array.isArray(invRes.value) &&
+            invRes.value.length
+          )
+            setInventory(invRes.value);
+          if (
+            staffRes.status === "fulfilled" &&
+            Array.isArray(staffRes.value) &&
+            staffRes.value.length
+          )
+            setStaff(staffRes.value);
+          if (
+            custRes.status === "fulfilled" &&
+            Array.isArray(custRes.value) &&
+            custRes.value.length
+          )
+            setCustomers(custRes.value);
+          if (expRes.status === "fulfilled" && Array.isArray(expRes.value))
+            setExpenses(expRes.value);
+          if (
+            logsRes.status === "fulfilled" &&
+            Array.isArray(logsRes.value) &&
+            logsRes.value.length
+          )
+            setLogs(logsRes.value);
 
-        if (showToast) {
-          addToast(
-            "Laravel API Synced",
-            "Live state fetched from Laravel database.",
-            "success",
-          );
+          if (showToast) {
+            addToast(
+              "Laravel API Synced",
+              "Live state fetched from Laravel database.",
+              "success",
+            );
+          }
         }
+      } catch (e) {
+        console.info(
+          "[MGM Property Suite] Backend offline or unreachable. Using local store.",
+          e.message,
+        );
+        setIsBackendConnected(false);
+      } finally {
+        setIsLoadingBackend(false);
       }
-    } catch (e) {
-      console.info(
-        "[MGM Property Suite] Backend offline or unreachable. Using local store.",
-        e.message,
-      );
-      setIsBackendConnected(false);
-    } finally {
-      setIsLoadingBackend(false);
-    }
-  }, []);
+    },
+    [addToast],
+  );
 
   useEffect(() => {
     refreshBackendData();
   }, [refreshBackendData]);
 
-  // KPI Calculations
   const roomCounts = useMemo(() => {
     const total = rooms.length;
     const available = rooms.filter((r) => r.status === "available").length;
@@ -224,7 +240,7 @@ export const AppProvider = ({ children }) => {
       72400 +
       reservations
         .filter((r) => r.status === "Confirmed")
-        .reduce((acc, r) => acc + (Number(r.paid) || 0), 0);
+        .reduce((acc, r) => acc + (Math.round(Number(r.paid)) || 0), 0);
     const activeOrdersCount = kitchenCards.length;
     const readyOrdersCount = orders.filter((o) => o.status === "ready").length;
     const pendingPaymentsCount = reservations.filter(
@@ -246,12 +262,8 @@ export const AppProvider = ({ children }) => {
     };
   }, [rooms, orders, kitchenCards, reservations, roomCounts]);
 
-  // Inventory Handlers
   const addInventoryItem = async (item) => {
-    const newItem = {
-      id: "INV-00" + (inventory.length + 1),
-      ...item,
-    };
+    const newItem = { id: "INV-00" + (inventory.length + 1), ...item };
     setInventory((prev) => [...prev, newItem]);
     addToast(
       "Item Added to Inventory",
@@ -259,7 +271,6 @@ export const AppProvider = ({ children }) => {
       "success",
     );
     setIsAddInventoryOpen(false);
-
     if (isBackendConnected) {
       try {
         await api.createInventoryItem({
@@ -279,7 +290,6 @@ export const AppProvider = ({ children }) => {
   const deleteInventoryItem = async (id) => {
     setInventory((prev) => prev.filter((i) => i.id !== id));
     addToast("Item Deleted", "Item removed from inventory directory.", "info");
-
     if (isBackendConnected) {
       try {
         await api.deleteInventoryItem(id);
@@ -289,12 +299,8 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Staff Handlers
   const addStaffMember = async (member) => {
-    const newStaff = {
-      id: "st-" + (staff.length + 1),
-      ...member,
-    };
+    const newStaff = { id: "st-" + (staff.length + 1), ...member };
     setStaff((prev) => [...prev, newStaff]);
     addToast(
       "Staff Member Added",
@@ -302,7 +308,6 @@ export const AppProvider = ({ children }) => {
       "success",
     );
     setIsAddStaffOpen(false);
-
     if (isBackendConnected) {
       try {
         await api.createStaff({
@@ -319,12 +324,19 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Reservation Actions
   const confirmReservation = async (id) => {
     setReservations((prev) =>
       prev.map((r) => {
         if (r.id === id) {
-          return { ...r, status: "Confirmed", paid: r.total };
+          const roundedTotal = Math.round(
+            Number(r.total) || Number(r.paid) || 0,
+          );
+          return {
+            ...r,
+            status: "Confirmed",
+            paid: roundedTotal,
+            total: roundedTotal,
+          };
         }
         return r;
       }),
@@ -334,7 +346,6 @@ export const AppProvider = ({ children }) => {
       "Payment completed and booking confirmed.",
       "success",
     );
-
     if (isBackendConnected) {
       try {
         await api.updateReservation(id, { status: "Confirmed" });
@@ -348,13 +359,85 @@ export const AppProvider = ({ children }) => {
   };
 
   const cancelReservation = async (id) => {
-    setReservations((prev) => prev.filter((r) => r.id !== id));
+    const target = reservations.find((r) => r.id === id);
+    const remainingReservations = reservations.filter((r) => r.id !== id);
+    setReservations(remainingReservations);
+
+    if (target) {
+      const resourceText = String(target.resource || "");
+
+      if (target.resourceType === "room") {
+        const stillBooked = remainingReservations.some(
+          (r) =>
+            r.resourceType === "room" &&
+            ((target.roomId && r.roomId === target.roomId) ||
+              r.resource === target.resource),
+        );
+
+        if (!stillBooked) {
+          setRooms((prev) =>
+            prev.map((room) => {
+              const matchesRoom =
+                (target.roomId && String(room.id) === String(target.roomId)) ||
+                resourceText.endsWith(` ${room.number}`) ||
+                resourceText === String(room.number);
+              if (!matchesRoom) return room;
+              return {
+                ...room,
+                status: "available",
+                guest: null,
+                phone: "",
+                email: "",
+                dates: "",
+                checkIn: "",
+                checkOut: "",
+                deposit: 0,
+                notes: "",
+              };
+            }),
+          );
+        }
+      } else if (target.resourceType === "table") {
+        const stillBooked = remainingReservations.some(
+          (r) =>
+            r.resourceType === "table" &&
+            ((target.tableId && r.tableId === target.tableId) ||
+              r.resource === target.resource),
+        );
+
+        if (!stillBooked) {
+          setTables((prev) =>
+            prev.map((tbl) => {
+              const tblKey = String(tbl.id ?? tbl.name);
+              const matchesTable =
+                (target.tableId && tblKey === String(target.tableId)) ||
+                resourceText === `Table ${tbl.name}` ||
+                resourceText === tblKey;
+              if (!matchesTable) return tbl;
+              return {
+                ...tbl,
+                status: "Available",
+                guest: null,
+                reservedFor: "",
+                reservedTime: "",
+                deposit: 0,
+                paymentMethod: "",
+                itemCount: 0,
+                total: 0,
+                items: [],
+                billOpen: false,
+              };
+            }),
+          );
+        }
+      }
+    }
+
     addToast(
       "Reservation Cancelled",
-      "Reservation removed from ledger.",
+      "Reservation removed and resource released.",
       "info",
     );
-
     if (isBackendConnected) {
       try {
         await api.deleteReservation(id);
@@ -364,7 +447,6 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Cart operations
   const addToCart = (menuItem) => {
     setCartItems((prev) => {
       const existing = prev.find((item) => item.id === menuItem.id);
@@ -392,9 +474,7 @@ export const AppProvider = ({ children }) => {
     );
   };
 
-  const clearCart = () => {
-    setCartItems([]);
-  };
+  const clearCart = () => setCartItems([]);
 
   const submitCartOrder = async () => {
     if (cartItems.length === 0) {
@@ -407,7 +487,6 @@ export const AppProvider = ({ children }) => {
       0,
     );
 
-    // Add / Update Table
     setTables((prev) => {
       const exists = prev.find((t) => t.id === tableIdentifier);
       if (exists) {
@@ -439,7 +518,6 @@ export const AppProvider = ({ children }) => {
       ];
     });
 
-    // Add Kitchen Card
     setKitchenCards((prev) => [
       {
         tableId: tableIdentifier,
@@ -450,7 +528,6 @@ export const AppProvider = ({ children }) => {
       ...prev,
     ]);
 
-    // Update menu order counts
     setMenuItems((prev) =>
       prev.map((m) => {
         const found = cartItems.find((c) => c.name === m.name);
@@ -485,7 +562,6 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Kitchen Chef Actions
   const confirmKitchenCard = (tableId) => {
     setKitchenCards((prev) =>
       prev.filter((c) => (c.tableId || c.table_id) !== tableId),
@@ -511,22 +587,20 @@ export const AppProvider = ({ children }) => {
     );
   };
 
-  // Table Settle & Void
   const settleTableBill = async (tableId, paymentMethod) => {
     setTables((prev) =>
-      prev.map((t) => {
-        if (t.id === tableId) {
-          return {
-            ...t,
-            status: "Available",
-            itemCount: 0,
-            total: 0,
-            items: [],
-            billOpen: false,
-          };
-        }
-        return t;
-      }),
+      prev.map((t) =>
+        t.id === tableId
+          ? {
+              ...t,
+              status: "Available",
+              itemCount: 0,
+              total: 0,
+              items: [],
+              billOpen: false,
+            }
+          : t,
+      ),
     );
     addToast(
       "Table Bill Paid",
@@ -549,7 +623,7 @@ export const AppProvider = ({ children }) => {
     if (tableToVoid) {
       setVoidLogs((prev) => [
         {
-          id: "v-" + Date.now(),
+          id: makeId("v"),
           table: tableId,
           item:
             (tableToVoid.items || []).map((i) => i.name).join(", ") ||
@@ -557,38 +631,25 @@ export const AppProvider = ({ children }) => {
           amount: `$${tableToVoid.total || 0}`,
           reason,
           server: tableToVoid.server || "Server",
-          time:
-            new Date().toLocaleDateString("en-GB", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            }) +
-            ", " +
-            new Date().toLocaleTimeString("en-US", {
-              hour: "2-digit",
-              minute: "2-digit",
-              hour12: false,
-            }),
+          time: formatNow(),
         },
         ...prev,
       ]);
 
       setTables((prev) =>
-        prev.map((t) => {
-          if (t.id === tableId) {
-            return {
-              ...t,
-              status: "Available",
-              itemCount: 0,
-              total: 0,
-              items: [],
-              billOpen: false,
-            };
-          }
-          return t;
-        }),
+        prev.map((t) =>
+          t.id === tableId
+            ? {
+                ...t,
+                status: "Available",
+                itemCount: 0,
+                total: 0,
+                items: [],
+                billOpen: false,
+              }
+            : t,
+        ),
       );
-
       setKitchenCards((prev) =>
         prev.filter((c) => (c.tableId || c.table_id) !== tableId),
       );
@@ -609,7 +670,6 @@ export const AppProvider = ({ children }) => {
     setVoidingTable(null);
   };
 
-  // Add Table
   const addTable = async (tableData) => {
     const newTable = {
       id: tableData.name,
@@ -628,7 +688,6 @@ export const AppProvider = ({ children }) => {
       "success",
     );
     setIsAddTableOpen(false);
-
     if (isBackendConnected) {
       try {
         await api.createTable({
@@ -647,7 +706,6 @@ export const AppProvider = ({ children }) => {
     addToast("Table Removed", `Table ${tableId} deleted.`, "info");
   };
 
-  // Add Menu Item
   const addMenuItem = async (itemData) => {
     const newItem = {
       id: "m" + (menuItems.length + 1),
@@ -665,7 +723,6 @@ export const AppProvider = ({ children }) => {
       "success",
     );
     setIsAddMenuItemOpen(false);
-
     if (isBackendConnected) {
       try {
         await api.createMenuItem({
@@ -683,7 +740,6 @@ export const AppProvider = ({ children }) => {
   const deleteMenuItem = async (id) => {
     setMenuItems((prev) => prev.filter((m) => m.id !== id));
     addToast("Menu Item Deleted", "Item removed from restaurant menu.", "info");
-
     if (isBackendConnected) {
       try {
         await api.deleteMenuItem(id);
@@ -693,10 +749,9 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Add Expense
   const addExpense = async (expenseData) => {
     const newExpense = {
-      id: "exp-" + Date.now(),
+      id: makeId("exp"),
       title: expenseData.title,
       category: expenseData.category,
       amount: Number(expenseData.amount),
@@ -710,7 +765,6 @@ export const AppProvider = ({ children }) => {
       "success",
     );
     setIsAddExpenseOpen(false);
-
     if (isBackendConnected) {
       try {
         await api.createExpense({
@@ -726,7 +780,6 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Room Status & Bookings
   const updateRoomStatus = async (roomId, newStatus, extraData = {}) => {
     let updatedRoomNumber = "";
     let guestName = "";
@@ -762,20 +815,7 @@ export const AppProvider = ({ children }) => {
       }),
     );
 
-    const now = new Date();
-    const formattedDate =
-      now.toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }) +
-      ", " +
-      now.toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      });
-
+    const formattedDate = formatNow();
     let logTitle = "Room status updated";
     let iconType = "confirmed";
     if (newStatus === "occupied") {
@@ -792,43 +832,22 @@ export const AppProvider = ({ children }) => {
       iconType = "maint";
     }
 
-    const newLog = {
-      id: "log-" + Date.now(),
-      type: newStatus,
-      title: logTitle,
-      description: `${guestName} · Room ${updatedRoomNumber}`,
-      timestamp: formattedDate,
-      iconType,
-    };
-
-    setLogs((prev) => [newLog, ...prev]);
+    setLogs((prev) => [
+      {
+        id: makeId("log"),
+        type: newStatus,
+        title: logTitle,
+        description: `${guestName} · Room ${updatedRoomNumber}`,
+        timestamp: formattedDate,
+        iconType,
+      },
+      ...prev,
+    ]);
     addToast(
       `Room #${updatedRoomNumber} Updated`,
       `Status changed to ${newStatus.toUpperCase()}`,
       "success",
     );
-
-    if (isBackendConnected) {
-      try {
-        if (newStatus === "available") {
-          await api.checkoutRoom(roomId);
-        } else if (newStatus === "maintenance") {
-          await api.toggleMaintenance(roomId, extraData.notes || "");
-        } else {
-          await api.updateRoom(roomId, {
-            status: newStatus,
-            guest: extraData.guest,
-            phone: extraData.phone,
-            email: extraData.email,
-            check_in: extraData.checkIn,
-            check_out: extraData.checkOut,
-            notes: extraData.notes,
-          });
-        }
-      } catch (err) {
-        console.warn("Failed to sync room update to backend:", err);
-      }
-    }
   };
 
   const addBooking = async (bookingData) => {
@@ -845,90 +864,113 @@ export const AppProvider = ({ children }) => {
       reservationTime,
       paymentChannel,
       deposit,
+      total,
       notes,
+      allowOverwrite = false,
     } = bookingData;
 
+    const formattedDate = formatNow();
+    const paymentLabel =
+      paymentChannel === "cash"
+        ? "Cash"
+        : paymentChannel === "card"
+          ? "Visa / Card"
+          : "Bank Transfer";
+
+    const guestInitials =
+      (guestName || "GS")
+        .split(" ")
+        .filter(Boolean)
+        .map((n) => n[0])
+        .join("")
+        .substring(0, 2)
+        .toUpperCase() || "GS";
+
+    const depositAmount = Math.round(Number(deposit) || 0);
+
     if (resourceType === "room" && roomId) {
-      const selectedRoom = rooms.find((r) => r.id === roomId);
+      const selectedRoom = rooms.find((r) => String(r.id) === String(roomId));
       const roomNum = selectedRoom ? selectedRoom.number : roomId;
       const roomType = selectedRoom ? selectedRoom.type : "Standard";
-      const formattedDates = `${checkIn} → ${checkOut}`;
+
+      if (
+        selectedRoom &&
+        ["occupied", "reserved"].includes(selectedRoom.status) &&
+        !allowOverwrite
+      ) {
+        addToast(
+          "Room Already Unavailable",
+          `Room #${roomNum} is currently ${selectedRoom.status}.`,
+          "error",
+        );
+        return false;
+      }
+
+      const roundedTotal = Math.round(
+        Number(total) > 0
+          ? Number(total)
+          : depositAmount > 0
+            ? depositAmount / 0.3
+            : 0,
+      );
+
+      const isFullyPaid = roundedTotal > 0 && depositAmount >= roundedTotal;
+      const initialStatus = isFullyPaid ? "Confirmed" : "Pending Deposit";
 
       setRooms((prev) =>
-        prev.map((r) => {
-          if (r.id === roomId) {
-            return {
-              ...r,
-              status: "reserved",
-              guest: guestName,
-              phone,
-              email,
-              dates: formattedDates,
-              checkIn,
-              checkOut,
-              deposit: Number(deposit) || 0,
-              notes,
-            };
-          }
-          return r;
-        }),
+        prev.map((r) =>
+          String(r.id) === String(roomId)
+            ? {
+                ...r,
+                status: "reserved",
+                guest: guestName,
+                phone,
+                email,
+                dates: `${checkIn} → ${checkOut}`,
+                checkIn,
+                checkOut,
+                deposit: depositAmount,
+                notes,
+              }
+            : r,
+        ),
       );
 
       setReservations((prev) => [
         {
-          id: "res-" + Date.now(),
-          initials:
-            guestName
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .substring(0, 2)
-              .toUpperCase() || "GS",
+          id: makeId("res"),
+          initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
           resourceType: "room",
+          roomId: selectedRoom ? selectedRoom.id : roomId,
           resource: `${roomType} ${roomNum}`,
           checkIn,
           checkOut,
-          paid: Number(deposit) || 0,
-          total: (Number(deposit) || 0) / 0.3,
-          paymentMethod:
-            paymentChannel === "cash"
-              ? "Cash"
-              : paymentChannel === "card"
-                ? "Visa / Card"
-                : "Bank Transfer",
-          status: "Confirmed",
+          paid: depositAmount,
+          total: roundedTotal,
+          paymentMethod: paymentLabel,
+          status: initialStatus,
         },
         ...prev,
       ]);
 
-      const now = new Date();
-      const formattedDate =
-        now.toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }) +
-        ", " +
-        now.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        });
+      setLogs((prev) => [
+        {
+          id: makeId("log"),
+          type: "booking",
+          title: allowOverwrite ? "Booking overwritten" : "Booking recorded",
+          description: `${guestName} · ${roomType} ${roomNum}`,
+          timestamp: formattedDate,
+          iconType: "confirmed",
+        },
+        ...prev,
+      ]);
 
-      const newLog = {
-        id: "log-" + Date.now(),
-        type: "booking",
-        title: "Booking confirmed",
-        description: `${guestName} · ${roomType} ${roomNum}`,
-        timestamp: formattedDate,
-        iconType: "confirmed",
-      };
-
-      setLogs((prev) => [newLog, ...prev]);
       addToast(
-        "Booking Confirmed!",
+        initialStatus === "Confirmed"
+          ? "Booking Confirmed!"
+          : "Pending Deposit Recorded",
         `Room #${roomNum} booked for ${guestName}`,
         "success",
       );
@@ -942,61 +984,105 @@ export const AppProvider = ({ children }) => {
             resource_type: "room",
             check_in: checkIn,
             check_out: checkOut,
-            paid: Number(deposit) || 0,
-            total: (Number(deposit) || 0) / 0.3,
-            payment_method:
-              paymentChannel === "cash"
-                ? "Cash"
-                : paymentChannel === "card"
-                  ? "Visa / Card"
-                  : "Bank Transfer",
-            status: "Confirmed",
+            paid: depositAmount,
+            total: roundedTotal,
+            payment_method: paymentLabel,
+            status: initialStatus,
           });
         } catch (err) {
           console.warn("Failed to sync booking to backend:", err);
         }
       }
     } else {
-      const selectedTable = tables.find((t) => (t.id ?? t.name) === tableId);
+      const selectedTable = tables.find(
+        (t) => String(t.id ?? t.name) === String(tableId),
+      );
       const tableLabel = selectedTable?.name || tableId || "T-08";
       const bookingDate = reservationDate || checkIn || "";
-      const paymentLabel =
-        paymentChannel === "cash"
-          ? "Cash"
-          : paymentChannel === "card"
-            ? "Visa / Card"
-            : "Bank Transfer";
+      const roundedTableTotal = Math.round(Number(total) || 0);
+      const tableStatus =
+        roundedTableTotal > 0 && depositAmount >= roundedTableTotal
+          ? "Confirmed"
+          : "Pending Deposit";
+
       setReservations((prev) => [
         {
-          id: "res-" + Date.now(),
-          initials:
-            guestName
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .substring(0, 2)
-              .toUpperCase() || "TB",
+          id: makeId("res"),
+          initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
           resourceType: "table",
-          resource: "Table T-08",
+          tableId: selectedTable
+            ? (selectedTable.id ?? selectedTable.name)
+            : tableId,
+          resource: `Table ${tableLabel}`,
           checkIn: bookingDate,
           checkOut: reservationTime || "Same day",
-          paid: 97,
-          total: 97,
-          paymentMethod: paymentChannel === "cash" ? "Cash" : "Visa / Card",
-          status: "Confirmed",
+          paid: depositAmount,
+          total: roundedTableTotal,
+          paymentMethod: paymentLabel,
+          status: tableStatus,
         },
         ...prev,
       ]);
+
+      setTables((prev) =>
+        prev.map((t) =>
+          String(t.id ?? t.name) === String(tableId) ||
+          String(t.name) === String(tableLabel)
+            ? {
+                ...t,
+                status: "Reserved",
+                guest: guestName,
+                reservedFor: bookingDate,
+                reservedTime: reservationTime || "Same day",
+                deposit: depositAmount,
+                paymentMethod: paymentLabel,
+              }
+            : t,
+        ),
+      );
+
+      setLogs((prev) => [
+        {
+          id: makeId("log"),
+          type: "booking",
+          title: "Table reserved",
+          description: `${guestName} · Table ${tableLabel}${bookingDate ? ` (${bookingDate})` : ""}`,
+          timestamp: formattedDate,
+          iconType: "confirmed",
+        },
+        ...prev,
+      ]);
+
       addToast(
-        "Table Reservation Confirmed",
-        `Table booked for ${guestName}`,
+        "Table Reservation Saved",
+        `Table ${tableLabel} booked for ${guestName}`,
         "success",
       );
+
+      if (isBackendConnected) {
+        try {
+          await api.createReservation({
+            guest: guestName,
+            phone,
+            resource: `Table ${tableLabel}`,
+            resource_type: "table",
+            check_in: bookingDate,
+            check_out: reservationTime || "Same day",
+            paid: depositAmount,
+            total: roundedTableTotal,
+            payment_method: paymentLabel,
+            status: tableStatus,
+          });
+        } catch (err) {
+          console.warn("Failed to sync table booking to backend:", err);
+        }
+      }
     }
 
     setIsNewBookingOpen(false);
+    return true;
   };
 
   const addRoom = async (roomData) => {
@@ -1054,7 +1140,8 @@ export const AppProvider = ({ children }) => {
               "success",
             );
             return { ...order, status: "ready", time: "Ready" };
-          } else if (order.status === "ready") {
+          }
+          if (order.status === "ready") {
             nextStatus = "served";
             addToast(
               `Order ${order.id} Served`,
@@ -1062,10 +1149,9 @@ export const AppProvider = ({ children }) => {
               "info",
             );
             return { ...order, status: "served", time: "Served" };
-          } else {
-            nextStatus = "cooking";
-            return { ...order, status: "cooking", time: "10m" };
           }
+          nextStatus = "cooking";
+          return { ...order, status: "cooking", time: "10m" };
         }
         return order;
       }),
@@ -1163,23 +1249,23 @@ export const AppProvider = ({ children }) => {
         setIsNotificationOpen,
         isBotConnected,
         setIsBotConnected,
-        isBackendConnected,
-        isLoadingBackend,
-        refreshBackendData,
         searchQuery,
         setSearchQuery,
         toasts,
         addToast,
         removeToast,
+        isBackendConnected,
+        isLoadingBackend,
+        refreshBackendData,
         roomCounts,
         dashboardMetrics,
-        confirmReservation,
-        cancelReservation,
+        revenueAnalyticsData,
         updateRoomStatus,
         addBooking,
         addRoom,
+        confirmReservation,
+        cancelReservation,
         toggleOrderStatus,
-        revenueAnalyticsData,
       }}>
       {children}
     </AppContext.Provider>
