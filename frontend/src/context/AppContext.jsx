@@ -25,6 +25,9 @@ import {
 
 const AppContext = createContext();
 
+const makeId = (prefix) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
 const formatNow = () => {
   const now = new Date();
   return (
@@ -620,7 +623,7 @@ export const AppProvider = ({ children }) => {
     if (tableToVoid) {
       setVoidLogs((prev) => [
         {
-          id: "v-" + Date.now(),
+          id: makeId("v"),
           table: tableId,
           item:
             (tableToVoid.items || []).map((i) => i.name).join(", ") ||
@@ -748,7 +751,7 @@ export const AppProvider = ({ children }) => {
 
   const addExpense = async (expenseData) => {
     const newExpense = {
-      id: "exp-" + Date.now(),
+      id: makeId("exp"),
       title: expenseData.title,
       category: expenseData.category,
       amount: Number(expenseData.amount),
@@ -831,7 +834,7 @@ export const AppProvider = ({ children }) => {
 
     setLogs((prev) => [
       {
-        id: "log-" + Date.now(),
+        id: makeId("log"),
         type: newStatus,
         title: logTitle,
         description: `${guestName} · Room ${updatedRoomNumber}`,
@@ -911,6 +914,9 @@ export const AppProvider = ({ children }) => {
             : 0,
       );
 
+      const isFullyPaid = roundedTotal > 0 && depositAmount >= roundedTotal;
+      const initialStatus = isFullyPaid ? "Confirmed" : "Pending Deposit";
+
       setRooms((prev) =>
         prev.map((r) =>
           String(r.id) === String(roomId)
@@ -932,7 +938,7 @@ export const AppProvider = ({ children }) => {
 
       setReservations((prev) => [
         {
-          id: "res-" + Date.now(),
+          id: makeId("res"),
           initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
@@ -944,16 +950,16 @@ export const AppProvider = ({ children }) => {
           paid: depositAmount,
           total: roundedTotal,
           paymentMethod: paymentLabel,
-          status: "Confirmed",
+          status: initialStatus,
         },
         ...prev,
       ]);
 
       setLogs((prev) => [
         {
-          id: "log-" + Date.now(),
+          id: makeId("log"),
           type: "booking",
-          title: allowOverwrite ? "Booking overwritten" : "Booking confirmed",
+          title: allowOverwrite ? "Booking overwritten" : "Booking recorded",
           description: `${guestName} · ${roomType} ${roomNum}`,
           timestamp: formattedDate,
           iconType: "confirmed",
@@ -962,7 +968,9 @@ export const AppProvider = ({ children }) => {
       ]);
 
       addToast(
-        "Booking Confirmed!",
+        initialStatus === "Confirmed"
+          ? "Booking Confirmed!"
+          : "Pending Deposit Recorded",
         `Room #${roomNum} booked for ${guestName}`,
         "success",
       );
@@ -979,7 +987,7 @@ export const AppProvider = ({ children }) => {
             paid: depositAmount,
             total: roundedTotal,
             payment_method: paymentLabel,
-            status: "Confirmed",
+            status: initialStatus,
           });
         } catch (err) {
           console.warn("Failed to sync booking to backend:", err);
@@ -992,10 +1000,14 @@ export const AppProvider = ({ children }) => {
       const tableLabel = selectedTable?.name || tableId || "T-08";
       const bookingDate = reservationDate || checkIn || "";
       const roundedTableTotal = Math.round(Number(total) || 0);
+      const tableStatus =
+        roundedTableTotal > 0 && depositAmount >= roundedTableTotal
+          ? "Confirmed"
+          : "Pending Deposit";
 
       setReservations((prev) => [
         {
-          id: "res-" + Date.now(),
+          id: makeId("res"),
           initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
@@ -1009,7 +1021,7 @@ export const AppProvider = ({ children }) => {
           paid: depositAmount,
           total: roundedTableTotal,
           paymentMethod: paymentLabel,
-          status: "Confirmed",
+          status: tableStatus,
         },
         ...prev,
       ]);
@@ -1033,7 +1045,7 @@ export const AppProvider = ({ children }) => {
 
       setLogs((prev) => [
         {
-          id: "log-" + Date.now(),
+          id: makeId("log"),
           type: "booking",
           title: "Table reserved",
           description: `${guestName} · Table ${tableLabel}${bookingDate ? ` (${bookingDate})` : ""}`,
@@ -1044,7 +1056,7 @@ export const AppProvider = ({ children }) => {
       ]);
 
       addToast(
-        "Table Reservation Confirmed",
+        "Table Reservation Saved",
         `Table ${tableLabel} booked for ${guestName}`,
         "success",
       );
@@ -1061,7 +1073,7 @@ export const AppProvider = ({ children }) => {
             paid: depositAmount,
             total: roundedTableTotal,
             payment_method: paymentLabel,
-            status: "Confirmed",
+            status: tableStatus,
           });
         } catch (err) {
           console.warn("Failed to sync table booking to backend:", err);

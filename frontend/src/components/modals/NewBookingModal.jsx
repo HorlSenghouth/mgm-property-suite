@@ -138,7 +138,7 @@ export const NewBookingModal = () => {
         return;
       }
 
-      // Real-world default: restaurant table holds do not require a deposit
+      // Restaurant table holds do not require an upfront deposit
       const ok = await addBooking({
         resourceType: "table",
         tableId: selectedTable.id ?? selectedTable.name,
@@ -149,7 +149,7 @@ export const NewBookingModal = () => {
         email,
         paymentChannel,
         deposit: 0,
-        total: 0,
+        total: 90,
         notes,
       });
 
