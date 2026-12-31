@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { Plus, X, BedDouble, Check } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Plus, X, Check, AlertTriangle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const AddRoomModal = () => {
-  const { isAddRoomOpen, setIsAddRoomOpen, addRoom } = useApp();
+  const { isAddRoomOpen, setIsAddRoomOpen, addRoom, rooms = [] } = useApp();
 
   const [number, setNumber] = useState('');
   const [floor, setFloor] = useState('1');
@@ -11,16 +11,57 @@ export const AddRoomModal = () => {
   const [price, setPrice] = useState('85');
   const [status, setStatus] = useState('available');
   const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const normalizedNumber = number.trim().toLowerCase();
+
+  const isDuplicateRoom = useMemo(() => {
+    if (!normalizedNumber) return false;
+    return rooms.some(
+      (r) => String(r.number ?? '').trim().toLowerCase() === normalizedNumber
+    );
+  }, [rooms, normalizedNumber]);
 
   if (!isAddRoomOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!number.trim()) {
-      alert('Please provide room number');
+    setError('');
+
+    if (isSubmitting) return;
+
+    const trimmedNumber = number.trim();
+    if (!trimmedNumber) {
+      setError('Please provide room number.');
       return;
     }
-    addRoom({ number, floor, type, price, status, notes });
+
+    if (isDuplicateRoom) {
+      setError(`Room ${trimmedNumber} already exists.`);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await addRoom({
+        number: trimmedNumber,
+        floor,
+        type,
+        price,
+        status,
+        notes: notes.trim(),
+      });
+
+      setNumber('');
+      setNotes('');
+      setError('');
+      setIsAddRoomOpen(false);
+    } catch (err) {
+      setError(err?.message || 'Failed to add room.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -46,6 +87,13 @@ export const AddRoomModal = () => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {(error || isDuplicateRoom) && (
+            <div className="p-3 rounded-xl bg-[#331518] border border-[#581C23] text-rose-400 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{error || `Room ${number.trim()} already exists.`}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">ROOM NUMBER</label>
@@ -53,9 +101,14 @@ export const AddRoomModal = () => {
                 type="text"
                 required
                 value={number}
-                onChange={(e) => setNumber(e.target.value)}
+                onChange={(e) => {
+                  setNumber(e.target.value);
+                  setError('');
+                }}
                 placeholder="e.g. 501"
-                className="w-full h-10 mt-1 bg-[#151C20] text-xs text-white px-3 rounded-xl border border-[#222D33] focus:outline-none focus:border-[#00E599]"
+                className={`w-full h-10 mt-1 bg-[#151C20] text-xs text-white px-3 rounded-xl border focus:outline-none ${
+                  isDuplicateRoom ? 'border-rose-500' : 'border-[#222D33] focus:border-[#00E599]'
+                }`}
               />
             </div>
 
@@ -141,10 +194,15 @@ export const AddRoomModal = () => {
 
             <button
               type="submit"
-              className="px-5 py-2 bg-[#00E599] hover:bg-[#00C882] text-black font-bold text-xs rounded-xl flex items-center gap-2 shadow-glow-brand"
+              disabled={isSubmitting || isDuplicateRoom}
+              className={`px-5 py-2 font-bold text-xs rounded-xl flex items-center gap-2 ${
+                isSubmitting || isDuplicateRoom
+                  ? 'bg-[#1F292E] text-gray-500 cursor-not-allowed'
+                  : 'bg-[#00E599] hover:bg-[#00C882] text-black shadow-glow-brand'
+              }`}
             >
               <Check className="w-4 h-4" />
-              Save Room
+              {isSubmitting ? 'Saving...' : 'Save Room'}
             </button>
           </div>
         </form>
