@@ -32,7 +32,7 @@ export const NewBookingModal = () => {
   } = useApp();
 
   const [resourceType, setResourceType] = useState("room"); // 'room' | 'table'
-  const [selectedRoomId, setSelectedRoomId] = useState("101");
+  const [selectedRoomId, setSelectedRoomId] = useState("");
   const [selectedTableId, setSelectedTableId] = useState("T-11");
   const [checkInDate, setCheckInDate] = useState("2026-07-10");
   const [checkOutDate, setCheckOutDate] = useState("2026-07-13");
@@ -44,32 +44,43 @@ export const NewBookingModal = () => {
 
   const tableList = tables.length > 0 ? tables : FALLBACK_TABLES;
 
+  const isRoomAvailable = (room) =>
+    String(room?.status || "").toLowerCase() === "available";
+
   const isTableBusy = (table) => {
-    const s = String(table.status || "").toLowerCase();
+    const s = String(table?.status || "").toLowerCase();
     return (
       s === "busy" || s === "occupied" || s === "ordering" || s === "reserved"
     );
   };
 
+  // Auto-select the first available room so occupied rooms are never pre-selected
   useEffect(() => {
-    if (rooms.length > 0 && !rooms.some((r) => r.id === selectedRoomId)) {
-      setSelectedRoomId(rooms[0].id);
+    if (rooms.length === 0) return;
+    const current = rooms.find((r) => String(r.id) === String(selectedRoomId));
+    if (!current || !isRoomAvailable(current)) {
+      const firstAvail = rooms.find((r) => isRoomAvailable(r));
+      setSelectedRoomId(firstAvail ? firstAvail.id : "");
     }
-  }, [rooms, selectedRoomId]);
+  }, [rooms, selectedRoomId, isNewBookingOpen]);
 
+  // Auto-select the first open table
   useEffect(() => {
-    if (
-      tableList.length > 0 &&
-      !tableList.some((t) => (t.id ?? t.name) === selectedTableId)
-    ) {
-      const firstOpen = tableList.find((t) => !isTableBusy(t)) || tableList[0];
-      setSelectedTableId(firstOpen.id ?? firstOpen.name);
+    if (tableList.length === 0) return;
+    const current = tableList.find(
+      (t) => String(t.id ?? t.name) === String(selectedTableId),
+    );
+    if (!current || isTableBusy(current)) {
+      const firstOpen = tableList.find((t) => !isTableBusy(t));
+      setSelectedTableId(firstOpen ? (firstOpen.id ?? firstOpen.name) : "");
     }
-  }, [tableList, selectedTableId]);
+  }, [tableList, selectedTableId, isNewBookingOpen]);
 
-  const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
+  const selectedRoom = rooms.find(
+    (r) => String(r.id) === String(selectedRoomId),
+  );
   const selectedTable = tableList.find(
-    (t) => (t.id ?? t.name) === selectedTableId,
+    (t) => String(t.id ?? t.name) === String(selectedTableId),
   );
 
   const calculation = useMemo(() => {
@@ -86,7 +97,12 @@ export const NewBookingModal = () => {
 
   if (!isNewBookingOpen) return null;
 
-  const handleSubmit = (e) => {
+  const canSubmit =
+    resourceType === "room"
+      ? Boolean(selectedRoom && isRoomAvailable(selectedRoom))
+      : Boolean(selectedTable && !isTableBusy(selectedTable));
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!guestName.trim()) {
       alert("Please enter guest name");
@@ -94,9 +110,14 @@ export const NewBookingModal = () => {
     }
 
     if (resourceType === "room") {
-      addBooking({
+      if (!selectedRoom || !isRoomAvailable(selectedRoom)) {
+        alert("Please select an available room.");
+        return;
+      }
+
+      const ok = await addBooking({
         resourceType: "room",
-        roomId: selectedRoomId,
+        roomId: selectedRoom.id,
         guestName: guestName.trim(),
         phone,
         email,
@@ -105,11 +126,19 @@ export const NewBookingModal = () => {
         paymentChannel,
         deposit: calculation ? calculation.deposit : 0,
         notes,
+        allowOverwrite: false,
       });
+
+      if (ok === false) return;
     } else {
-      addBooking({
+      if (!selectedTable || isTableBusy(selectedTable)) {
+        alert("Please select an open table.");
+        return;
+      }
+
+      const ok = await addBooking({
         resourceType: "table",
-        tableId: selectedTable?.id ?? selectedTable?.name ?? selectedTableId,
+        tableId: selectedTable.id ?? selectedTable.name,
         checkIn: checkInDate,
         checkOut: "Same day",
         guestName: guestName.trim(),
@@ -119,6 +148,8 @@ export const NewBookingModal = () => {
         deposit: 0,
         notes,
       });
+
+      if (ok === false) return;
     }
 
     setGuestName("");
@@ -216,7 +247,7 @@ export const NewBookingModal = () => {
                 </div>
               </div>
 
-              {/* Room Middle Row: Select Room + Payment / Deposit */}
+              {/* Room Middle Row */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
@@ -224,17 +255,21 @@ export const NewBookingModal = () => {
                   </label>
                   <div className="mt-1.5 max-h-48 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar border border-[#222D33] rounded-xl p-1.5 bg-[#0D1214]">
                     {rooms.map((room) => {
-                      const isSelected = selectedRoomId === room.id;
-                      const isAvail = room.status === "available";
+                      const isAvail = isRoomAvailable(room);
+                      const isSelected =
+                        String(selectedRoomId) === String(room.id) && isAvail;
                       return (
                         <button
                           key={room.id}
                           type="button"
-                          onClick={() => setSelectedRoomId(room.id)}
+                          disabled={!isAvail}
+                          onClick={() => isAvail && setSelectedRoomId(room.id)}
                           className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
-                            isSelected
-                              ? "bg-[#152520] border-[#00E599] text-white shadow-sm"
-                              : "bg-[#141B1F] border-[#1F292E] text-gray-300 hover:bg-[#192228]"
+                            !isAvail
+                              ? "bg-[#111518] border-[#1D2428] text-gray-500 opacity-60 cursor-not-allowed"
+                              : isSelected
+                                ? "bg-[#152520] border-[#00E599] text-white shadow-sm"
+                                : "bg-[#141B1F] border-[#1F292E] text-gray-300 hover:bg-[#192228]"
                           }`}>
                           <div className="flex items-center gap-2.5">
                             <span
@@ -368,15 +403,13 @@ export const NewBookingModal = () => {
               </div>
             </>
           ) : (
-            /* Table Mode Layout Matching Screenshot */
+            /* Table Mode Layout */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-              {/* Left: Room/Table Toggle + 4-Column Table Grid */}
               <div className="space-y-4">
                 <div>
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
                     RESOURCE TYPE
                   </label>
-
                   <div className="grid grid-cols-2 gap-2.5 mt-1.5">
                     <button
                       type="button"
@@ -394,6 +427,7 @@ export const NewBookingModal = () => {
                     </button>
                   </div>
                 </div>
+
                 <div>
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
                     SELECT TABLE
@@ -402,7 +436,8 @@ export const NewBookingModal = () => {
                     {tableList.map((table) => {
                       const tableKey = table.id ?? table.name;
                       const busy = isTableBusy(table);
-                      const isSelected = selectedTableId === tableKey && !busy;
+                      const isSelected =
+                        String(selectedTableId) === String(tableKey) && !busy;
 
                       return (
                         <button
@@ -433,7 +468,6 @@ export const NewBookingModal = () => {
                 </div>
               </div>
 
-              {/* Right: Payment Channel + Deposit */}
               <div className="space-y-4">
                 <div>
                   <label className="text-[10px] font-bold tracking-wider text-gray-400 uppercase">
@@ -556,7 +590,12 @@ export const NewBookingModal = () => {
             </button>
             <button
               type="submit"
-              className="flex-1 h-11 bg-[#00E599] hover:bg-[#00C882] text-black font-bold text-xs rounded-2xl flex items-center justify-center gap-2 shadow-glow-brand transition-all cursor-pointer">
+              disabled={!canSubmit}
+              className={`flex-1 h-11 font-bold text-xs rounded-2xl flex items-center justify-center gap-2 transition-all ${
+                canSubmit
+                  ? "bg-[#00E599] hover:bg-[#00C882] text-black shadow-glow-brand cursor-pointer"
+                  : "bg-[#1B2420] text-gray-500 border border-[#26332D] cursor-not-allowed"
+              }`}>
               <CheckCircle className="w-4 h-4" />
               Confirm Booking
             </button>

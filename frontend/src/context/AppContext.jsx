@@ -846,12 +846,56 @@ export const AppProvider = ({ children }) => {
       paymentChannel,
       deposit,
       notes,
+      allowOverwrite = false,
     } = bookingData;
+
+    const now = new Date();
+    const formattedDate =
+      now.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }) +
+      ", " +
+      now.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+
+    const paymentLabel =
+      paymentChannel === "cash"
+        ? "Cash"
+        : paymentChannel === "card"
+          ? "Visa / Card"
+          : "Bank Transfer";
+
+    const guestInitials =
+      (guestName || "GS")
+        .split(" ")
+        .filter(Boolean)
+        .map((n) => n[0])
+        .join("")
+        .substring(0, 2)
+        .toUpperCase() || "GS";
 
     if (resourceType === "room" && roomId) {
       const selectedRoom = rooms.find((r) => r.id === roomId);
       const roomNum = selectedRoom ? selectedRoom.number : roomId;
       const roomType = selectedRoom ? selectedRoom.type : "Standard";
+
+      if (
+        selectedRoom &&
+        ["occupied", "reserved"].includes(selectedRoom.status) &&
+        !allowOverwrite
+      ) {
+        addToast(
+          "Room Already Unavailable",
+          `Room #${roomNum} is currently ${selectedRoom.status}. Choose an available room or enable overwrite.`,
+          "error",
+        );
+        return false;
+      }
       const formattedDates = `${checkIn} → ${checkOut}`;
 
       setRooms((prev) =>
@@ -877,13 +921,7 @@ export const AppProvider = ({ children }) => {
       setReservations((prev) => [
         {
           id: "res-" + Date.now(),
-          initials:
-            guestName
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .substring(0, 2)
-              .toUpperCase() || "GS",
+          initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
           resourceType: "room",
@@ -892,12 +930,7 @@ export const AppProvider = ({ children }) => {
           checkOut,
           paid: Number(deposit) || 0,
           total: (Number(deposit) || 0) / 0.3,
-          paymentMethod:
-            paymentChannel === "cash"
-              ? "Cash"
-              : paymentChannel === "card"
-                ? "Visa / Card"
-                : "Bank Transfer",
+          paymentMethod: paymentLabel,
           status: "Confirmed",
         },
         ...prev,
@@ -920,7 +953,7 @@ export const AppProvider = ({ children }) => {
       const newLog = {
         id: "log-" + Date.now(),
         type: "booking",
-        title: "Booking confirmed",
+        title: allowOverwrite ? "Booking overwritten" : "Booking confirmed",
         description: `${guestName} · ${roomType} ${roomNum}`,
         timestamp: formattedDate,
         iconType: "confirmed",
@@ -944,12 +977,7 @@ export const AppProvider = ({ children }) => {
             check_out: checkOut,
             paid: Number(deposit) || 0,
             total: (Number(deposit) || 0) / 0.3,
-            payment_method:
-              paymentChannel === "cash"
-                ? "Cash"
-                : paymentChannel === "card"
-                  ? "Visa / Card"
-                  : "Bank Transfer",
+            payment_method: paymentLabel,
             status: "Confirmed",
           });
         } catch (err) {
@@ -960,6 +988,7 @@ export const AppProvider = ({ children }) => {
       const selectedTable = tables.find((t) => (t.id ?? t.name) === tableId);
       const tableLabel = selectedTable?.name || tableId || "T-08";
       const bookingDate = reservationDate || checkIn || "";
+      const depositAmount = Number(deposit) || 0;
       const paymentLabel =
         paymentChannel === "cash"
           ? "Cash"
@@ -969,34 +998,67 @@ export const AppProvider = ({ children }) => {
       setReservations((prev) => [
         {
           id: "res-" + Date.now(),
-          initials:
-            guestName
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .substring(0, 2)
-              .toUpperCase() || "TB",
+          initials: guestInitials,
           guest: guestName,
           phone: phone || "+855 --",
           resourceType: "table",
-          resource: "Table T-08",
+          resource: `Table ${tableLabel}`,
           checkIn: bookingDate,
           checkOut: reservationTime || "Same day",
-          paid: 97,
-          total: 97,
-          paymentMethod: paymentChannel === "cash" ? "Cash" : "Visa / Card",
+          paid: depositAmount,
+          total: depositAmount > 0 ? Math.round(depositAmount / 0.3) : 0,
+          paymentMethod: paymentLabel,
           status: "Confirmed",
         },
         ...prev,
       ]);
+
+      setTables((prev) =>
+        prev.map((t) =>
+          String(t.id ?? t.name) === String(tableId) ||
+          String(t.name) === String(tableLabel)
+            ? { ...t, status: "Reserved", guest: guestName }
+            : t,
+        ),
+      );
+
+      const newLog = {
+        id: "log-" + Date.now(),
+        type: "booking",
+        title: "Table reserved",
+        description: `${guestName} · Table ${tableLabel}${bookingDate ? ` (${bookingDate})` : ""}`,
+        timestamp: formattedDate,
+        iconType: "confirmed",
+      };
+      setLogs((prev) => [newLog, ...prev]);
+
       addToast(
         "Table Reservation Confirmed",
         `Table booked for ${guestName}`,
         "success",
       );
+      if (isBackendConnected) {
+        try {
+          await api.createReservation({
+            guest: guestName,
+            phone,
+            resource: `Table ${tableLabel}`,
+            resource_type: "table",
+            check_in: bookingDate,
+            check_out: reservationTime || "Same day",
+            paid: depositAmount,
+            total: depositAmount > 0 ? Math.round(depositAmount / 0.3) : 0,
+            payment_method: paymentLabel,
+            status: "Confirmed",
+          });
+        } catch (err) {
+          console.warn("Failed to sync table booking to backend:", err);
+        }
+      }
     }
 
     setIsNewBookingOpen(false);
+    return true;
   };
 
   const addRoom = async (roomData) => {
