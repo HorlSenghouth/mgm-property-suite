@@ -348,7 +348,82 @@ export const AppProvider = ({ children }) => {
   };
 
   const cancelReservation = async (id) => {
-    setReservations((prev) => prev.filter((r) => r.id !== id));
+    const target = reservations.find((r) => r.id === id);
+
+    const remainingReservations = reservations.filter((r) => r.id !== id);
+    setReservations(remainingReservations);
+
+    if (target) {
+      const resourceText = String(target.resource || "");
+
+      if (target.resourceType === "room") {
+        const stillBooked = remainingReservations.some(
+          (r) =>
+            r.resourceType === "room" &&
+            ((target.roomId && r.roomId === target.roomId) ||
+              r.resource === target.resource),
+        );
+
+        if (!stillBooked) {
+          setRooms((prev) =>
+            prev.map((room) => {
+              const matchesRoom =
+                (target.roomId && String(room.id) === String(target.roomId)) ||
+                resourceText.endsWith(` ${room.number}`) ||
+                resourceText === String(room.number);
+
+              if (!matchesRoom) return room;
+              return {
+                ...room,
+                status: "available",
+                guest: null,
+                phone: "",
+                email: "",
+                dates: "",
+                checkIn: "",
+                checkOut: "",
+                deposit: 0,
+                notes: "",
+              };
+            }),
+          );
+        }
+      } else if (target.resourceType === "table") {
+        const stillBooked = remainingReservations.some(
+          (r) =>
+            r.resourceType === "table" &&
+            ((target.tableId && r.tableId === target.tableId) ||
+              r.resource === target.resource),
+        );
+
+        if (!stillBooked) {
+          setTables((prev) =>
+            prev.map((tbl) => {
+              const tblKey = String(tbl.id ?? tbl.name);
+              const matchesTable =
+                (target.tableId && tblKey === String(target.tableId)) ||
+                resourceText === `Table ${tbl.name}` ||
+                resourceText === tblKey;
+
+              if (!matchesTable) return tbl;
+              return {
+                ...tbl,
+                status: "Available",
+                guest: null,
+                reservedFor: "",
+                reservedTime: "",
+                deposit: 0,
+                paymentMethod: "",
+                itemCount: 0,
+                total: 0,
+                items: [],
+                billOpen: false,
+              };
+            }),
+          );
+        }
+      }
+    }
     addToast(
       "Reservation Cancelled",
       "Reservation removed from ledger.",
