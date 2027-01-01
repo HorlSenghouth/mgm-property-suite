@@ -13,14 +13,14 @@ import {
 import { useApp } from "../../context/AppContext";
 
 const FALLBACK_TABLES = [
-  { id: "T-01", name: "T-01", status: "busy" },
-  { id: "T-03", name: "T-03", status: "busy" },
-  { id: "T-05", name: "T-05", status: "busy" },
-  { id: "T-07", name: "T-07", status: "busy" },
-  { id: "T-09", name: "T-09", status: "busy" },
-  { id: "T-11", name: "T-11", status: "open" },
-  { id: "T-12", name: "T-12", status: "busy" },
-  { id: "T-14", name: "T-14", status: "open" },
+  { id: "T-01", name: "T-01", status: "busy", price: 97 },
+  { id: "T-03", name: "T-03", status: "busy", price: 97 },
+  { id: "T-05", name: "T-05", status: "busy", price: 97 },
+  { id: "T-07", name: "T-07", status: "busy", price: 97 },
+  { id: "T-09", name: "T-09", status: "busy", price: 97 },
+  { id: "T-11", name: "T-11", status: "open", price: 97 },
+  { id: "T-12", name: "T-12", status: "busy", price: 97 },
+  { id: "T-14", name: "T-14", status: "open", price: 97 },
 ];
 
 export const NewBookingModal = () => {
@@ -139,16 +139,31 @@ export const NewBookingModal = () => {
   ]);
 
   const calculation = useMemo(() => {
-    if (resourceType !== "room" || !selectedRoom) return null;
-    const start = new Date(checkInDate);
-    const end = new Date(checkOutDate);
-    const diffTime = (end - start) / (1000 * 60 * 60 * 24);
-    const nights = isNaN(diffTime) || diffTime <= 0 ? 1 : Math.round(diffTime);
-    const total = Math.round(Number(selectedRoom.price) * nights);
-    const deposit = Math.round(total * 0.3);
-    const balance = total - deposit;
-    return { nights, total, deposit, balance };
-  }, [resourceType, selectedRoom, checkInDate, checkOutDate]);
+    if (resourceType === "room" && selectedRoom) {
+      const start = new Date(checkInDate);
+      const end = new Date(checkOutDate);
+      const diffTime = (end - start) / (1000 * 60 * 60 * 24);
+      const nights =
+        isNaN(diffTime) || diffTime <= 0 ? 1 : Math.round(diffTime);
+      const total = Math.round(Number(selectedRoom.price) * nights);
+      const deposit = Math.round(total * 0.3);
+      const balance = total - deposit;
+      return { nights, total, deposit, balance };
+    }
+
+    if (
+      resourceType === "table" &&
+      selectedTable &&
+      !isTableBusy(selectedTable)
+    ) {
+      const total = Math.round(Number(selectedTable.price) || 97);
+      const deposit = Math.round(total * 0.3);
+      const balance = total - deposit;
+      return { nights: 1, total, deposit, balance };
+    }
+
+    return null;
+  }, [resourceType, selectedRoom, selectedTable, checkInDate, checkOutDate]);
 
   if (!isNewBookingOpen) return null;
 
@@ -231,6 +246,9 @@ export const NewBookingModal = () => {
           return;
         }
 
+        const tableTotal = calculation ? Math.round(calculation.total) : 0;
+        const tableDeposit = calculation ? Math.round(calculation.deposit) : 0;
+
         const ok = await addBooking({
           resourceType: "table",
           tableId: selectedTable.id ?? selectedTable.name,
@@ -240,8 +258,8 @@ export const NewBookingModal = () => {
           phone,
           email,
           paymentChannel,
-          deposit: 0,
-          total: 0,
+          deposit: tableDeposit,
+          total: tableTotal,
           notes,
         });
 
@@ -653,11 +671,41 @@ export const NewBookingModal = () => {
                     AMOUNT PAID (DEPOSIT)
                   </label>
                   <div className="h-12 mt-1.5 px-4 bg-[#151C20] rounded-2xl border border-[#222D33] flex items-center justify-between text-xs font-bold text-[#00E599]">
-                    <span>$ 0</span>
+                    <span>$ {calculation ? calculation.deposit : 0}</span>
                     <span className="font-semibold text-gray-400">
-                      No deposit required (pay at dining)
+                      (30% deposit)
                     </span>
                   </div>
+                </div>
+
+                <div className="p-3 bg-[#0D1214] rounded-xl border border-[#1E282D] text-xs space-y-1">
+                  {calculation && selectedTable ? (
+                    <>
+                      <div className="flex justify-between text-gray-400 text-[11px]">
+                        <span>Table {selectedTable.name} · Same day</span>
+                        <span className="text-white font-semibold">
+                          ${calculation.total}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-gray-400 text-[11px]">
+                        <span>Required Deposit (30%)</span>
+                        <span className="text-[#00E599] font-semibold">
+                          ${calculation.deposit}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-gray-400 text-[11px] pt-1 border-t border-[#1C252A]">
+                        <span>Balance at Dining</span>
+                        <span className="text-gray-300 font-semibold">
+                          ${calculation.balance}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-gray-400 flex items-center justify-center gap-2 py-2">
+                      <Utensils className="w-4 h-4" />
+                      Select an open table to see pricing
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
